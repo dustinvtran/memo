@@ -72,15 +72,35 @@ const initTable = (selector, rows, settings) => {
    * #219: the panel used to carry an inline `<script>` that jQuery ran through
    * `eval`, which `script-src` in `_headers` refuses as surely as it refuses
    * `'unsafe-inline'`.
+   *
+   * Only this row's caret and panel are touched, not the whole table. A
+   * redraw rebuilds every open panel from `detailFormatter`, which is the
+   * empty frame and not the note in it, and only the panel just clicked was
+   * filled again: open a second row and the first went blank, close one and
+   * the other did. Refilling them all on every click would fetch every open
+   * review again, which is what the model closes them on a sort to avoid.
    */
   const toggleDetail = (dbRef) => {
     const opening = !TableModel.isExpanded(state, dbRef)
     state = TableModel.withExpanded(state, dbRef, opening)
-    draw()
+
+    const ref = CSS.escape(dbRef)
+    const caret = grid.querySelector(`.detail-icon[data-ref="${ref}"]`)
+    const row = state.rows.find((candidate) => candidate.dbRef === dbRef)
+    if (!caret || !row) return draw()
+
+    // The button is updated rather than replaced, so a keyboard reader's focus
+    // stays where it was.
+    caret.setAttribute('aria-expanded', String(opening))
+    caret.innerHTML = String(icon(opening ? CARET_OPEN : CARET_CLOSED))
+
+    grid.querySelector(`tr.detail-view[data-ref="${ref}"]`)?.remove()
     if (!opening) return
-    const panel = grid.querySelector(
-      `tr.detail-view[data-ref="${CSS.escape(dbRef)}"] > td`
-    )
+
+    const dataRow = caret.closest('tr')
+    const index = Number(dataRow.dataset.index)
+    dataRow.insertAdjacentHTML('afterend', String(detailRow(row, index, state, options)))
+    const panel = grid.querySelector(`tr.detail-view[data-ref="${ref}"] > td`)
     if (panel) options.onExpandRow?.(panel)
   }
 
